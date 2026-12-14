@@ -409,8 +409,8 @@ async function loadHistoryThenAttach(id) {
     const data = await r.json();
     current.meta = data;
     if (data.title && current.info && !current.info.title) current.info.title = data.title;
-    // keep the spinner up: for live codex sessions history is empty and all
-    // content arrives via the attach replay — hiding here left a blank chat
+    // keep the spinner up: for live sessions history is empty and all content
+    // arrives via the attach replay — hiding here left a blank chat
     renderInitialEvents(data.events);
   } catch (e) {
     hideLoading();

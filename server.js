@@ -40,12 +40,13 @@ app.get('/api/sessions', (req, res) => {
 
 app.get('/api/sessions/:id/messages', (req, res) => {
   const live = manager.sessions.get(req.params.id);
-  // A live codex buffer is the source of truth for its session: rollout history
-  // uses persistent msg ids while live events use per-turn namespaced item ids,
-  // so rendering both would duplicate every row. (claude uuids match across
-  // history and live, so its dedup-by-uuid replay still works.)
-  if (live && live.engine === 'codex' && live.events.length) {
-    return res.json({ id: live.id, engine: 'codex', title: live.title || '', cwd: live.cwd, model: live.model || '', permMode: live.permissionMode, events: [] });
+  // An active session's buffer is the source of truth (claude seeds it from the
+  // transcript on resume, codex from the rollout): serving the file too would
+  // duplicate codex rows and ship multi-MB of full tool output for claude that
+  // the client only renders the tail of. Exited sessions fall through to the
+  // file so read-only history views still work.
+  if (live && live.status !== 'exited' && live.status !== 'error' && live.events.length) {
+    return res.json({ id: live.id, engine: live.engine || 'claude', title: live.title || '', cwd: live.cwd, model: live.model || '', permMode: live.permissionMode, events: [] });
   }
   const data = history.getMessages(req.params.id);
   if (data) return res.json(data);

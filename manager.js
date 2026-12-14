@@ -25,15 +25,25 @@ function isUserTextEvent(ev) {
 // Tool cards render collapsed; full outputs are 80%+ of the attach payload.
 // Send a capped preview and fetch the rest only when a card is expanded.
 const TOOL_OUTPUT_CAP = 1200;
+// tool_result content is a string or an array of blocks; the UI renders
+// non-text blocks (image/file) as [type] placeholders, so their base64
+// payloads are pure wire waste — normalize to display text before capping.
+function toolResultText(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.map(x => x.type === 'text' ? (x.text || '') : '[' + x.type + ']').join('\n');
+  return '';
+}
 function slimEvent(ev) {
   if (ev.k !== 'user' || !Array.isArray(ev.content)) return ev;
   let changed = false;
   const content = ev.content.map(b => {
-    if (b.type === 'tool_result' && typeof b.content === 'string' && b.content.length > TOOL_OUTPUT_CAP) {
-      changed = true;
-      return { ...b, content: b.content.slice(0, TOOL_OUTPUT_CAP), fullLen: b.content.length };
-    }
-    return b;
+    if (b.type !== 'tool_result' || b.content == null) return b;
+    const text = toolResultText(b.content);
+    if (typeof b.content === 'string' && text.length <= TOOL_OUTPUT_CAP) return b;
+    changed = true;
+    return text.length > TOOL_OUTPUT_CAP
+      ? { ...b, content: text.slice(0, TOOL_OUTPUT_CAP), fullLen: text.length }
+      : { ...b, content: text };
   });
   return changed ? { ...ev, content } : ev;
 }
@@ -234,11 +244,11 @@ class Manager {
     if (!settingsObj) throw new Error('没有可用的 settings 配置');
     return this._spawn({
       id, settings: settingsObj.file, cwd: cwd || meta.cwd || hist.cwd || os.homedir(),
-      mode: mode || meta.mode || hist.permMode || 'bypassPermissions', resumed: true, title: hist.title || meta.title,
+      mode: mode || meta.mode || hist.permMode || 'bypassPermissions', resumed: true, title: hist.title || meta.title, hist,
     });
   }
 
-  _spawn({ id, settings, cwd, mode, resumed, title }) {
+  _spawn({ id, settings, cwd, mode, resumed, title, hist }) {
     const settingsObj = listSettings().find(s => s.file === settings);
     if (!settingsObj) throw new Error('配置文件不存在: ' + settings);
     if (!fs.existsSync(cwd)) throw new Error('工作目录不存在: ' + cwd);
@@ -268,8 +278,14 @@ class Manager {
       // they accept input right away, so never show a blocking "starting" state
       status: 'idle', model: '', title: title || '', resumed,
       createdAt: Date.now(), updatedAt: Date.now(), events: [], subscribers: new Set(),
-      pending: new Map(), stderrTail: '', gotResult: false, bgTasks: new Set(),
+      pending: new Map(), stderrTail: '', gotResult: false, bgTasks: new Set(), seq: 0,
     };
+    // Seed the buffer with transcript history (mirrors _createCodex): the buffer
+    // becomes the complete conversation, so attach tail / older paging / toolout
+    // cover pre-resume events and /messages can skip the multi-MB full file.
+    if (hist && hist.engine === 'claude') {
+      for (const ev of hist.events) s.events.push({ ...ev, seq: ++s.seq });
+    }
     this.sessions.set(id, s);
     // SDK-style handshake up front: the control channel must be ready before any turn
     this._write(s, { type: 'control_request', request_id: 'init_' + s.id, request: { subtype: 'initialize' } });
@@ -439,7 +455,7 @@ class Manager {
     const ev = s.events.find(e => e.uuid === uuid);
     if (!ev || !Array.isArray(ev.content)) return null;
     const b = ev.content.find(x => x.type === 'tool_result' && x.tool_use_id === toolId);
-    return b && typeof b.content === 'string' ? b.content : null;
+    return b && b.content != null ? toolResultText(b.content) : null;
   }
 
   // Page older buffered events for scroll-up loading (seq cursor, exclusive).
