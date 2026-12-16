@@ -134,6 +134,9 @@ wss.on('connection', ws => {
         case 'rename':
           manager.rename(msg.id, msg.title);
           break;
+        case 'setmodel':
+          manager.setModel(msg.id, msg.file);
+          break;
         case 'perm':
           manager.permission(msg.id, msg.requestId, !!msg.allow, msg.updatedInput);
           break;

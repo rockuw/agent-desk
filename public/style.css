@@ -157,10 +157,13 @@ body.chatting #btn-new-header { display: none; }
 .chip-plain { background: var(--paper); }
 .chip-id { font-family: var(--font-mono); font-size: 10px; cursor: pointer; }
 .chip-id:hover { background: var(--yellow); }
-button.chip-mode { cursor: pointer; font-family: var(--font-mono); }
+button.chip-mode, button.chip-model { cursor: pointer; font-family: var(--font-mono); }
 button.chip-mode:hover:not(:disabled) { background: var(--lavender); transform: translate(-1px, -1px); box-shadow: 2px 2px 0 var(--ink); }
-button.chip-mode:disabled { cursor: default; opacity: .8; }
-#mode-menu { position: fixed; z-index: 150; display: none; flex-direction: column; gap: 4px; background: var(--paper); border: var(--border); border-radius: 8px; box-shadow: var(--shadow); padding: 6px; min-width: 150px; }
+button.chip-model:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 2px 2px 0 var(--ink); }
+button.chip-mode:disabled, button.chip-model:disabled { cursor: default; opacity: .8; }
+#mode-menu, #model-menu { position: fixed; z-index: 150; display: none; flex-direction: column; gap: 4px; background: var(--paper); border: var(--border); border-radius: 8px; box-shadow: var(--shadow); padding: 6px; min-width: 150px; }
+#model-menu { min-width: 260px; max-width: 90vw; }
+#model-menu .mode-opt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mode-opt { border: 1.5px solid transparent; background: transparent; border-radius: 6px; padding: 6px 10px; font-size: 12.5px; font-weight: 700; text-align: left; }
 .mode-opt:hover { background: var(--cream-dark); border-color: var(--ink); }
 .mode-opt.selected { background: var(--lavender); border-color: var(--ink); }

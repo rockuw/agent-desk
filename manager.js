@@ -185,7 +185,7 @@ class Manager {
       }
     }
     this.sessions.set(id, s);
-    this.meta[id] = { settings: profile.file, mode: s.permissionMode, cwd, pid: null, title: s.title, engine: 'codex', codexThreadId: s.codexThreadId, updatedAt: Date.now() };
+    this.meta[id] = { settings: profile.file, mode: s.permissionMode, cwd, pid: null, title: s.title, engine: 'codex', codexThreadId: s.codexThreadId, updatedAt: Date.now(), ...(this.meta[id] && this.meta[id].customTitle ? { customTitle: true } : {}) };
     this._saveMeta();
     this.notifySessions();
     return s;
@@ -289,7 +289,7 @@ class Manager {
     this.sessions.set(id, s);
     // SDK-style handshake up front: the control channel must be ready before any turn
     this._write(s, { type: 'control_request', request_id: 'init_' + s.id, request: { subtype: 'initialize' } });
-    this.meta[id] = { settings, mode, cwd, pid: proc.pid, title: s.title, updatedAt: Date.now() };
+    this.meta[id] = { settings, mode, cwd, pid: proc.pid, title: s.title, updatedAt: Date.now(), ...(this.meta[id] && this.meta[id].customTitle ? { customTitle: true } : {}) };
     this._saveMeta();
 
     let buf = '';
@@ -310,6 +310,7 @@ class Manager {
       this.notifySessions();
     });
     proc.on('exit', code => {
+      if (s.suppressExit) return; // model switch: session already replaced
       if (s.status !== 'error') s.status = 'exited';
       s.exitCode = code;
       for (const p of s.pending.values()) this.emit(s, { k: 'permission_resolved', requestId: p.requestId, behavior: 'expired' });
@@ -551,6 +552,50 @@ class Manager {
     this._write(s, { type: 'control_request', request_id: requestId, request: { subtype: 'set_permission_mode', mode: mode === 'manual' ? 'default' : mode } });
   }
 
+  // Mid-session model switch. codex spawns per turn, so swapping the profile
+  // is enough (next turn picks it up); claude takes model/endpoint/token from
+  // --settings at spawn, so the CLI is restarted with --resume on the same
+  // transcript and the live buffer is carried over.
+  setModel(id, file) {
+    const s = this.sessions.get(id);
+    if (!s) throw new Error('会话不存在');
+    if (s.status === 'exited' || s.status === 'error') throw new Error('会话已结束');
+    if (s.status === 'running' || s.status === 'waiting_permission') throw new Error('回合进行中，等本轮结束后再切换模型');
+    if (s.engine === 'codex') {
+      const profile = codex.listProfiles().find(p => p.file === file);
+      if (!profile) throw new Error('codex profile 不存在: ' + file);
+      if (s.settingsFile === profile.file) return;
+      s.settingsFile = profile.file;
+      s.model = profile.model || s.model;
+      if (this.meta[id]) { this.meta[id].settings = profile.file; this._saveMeta(); }
+      this.emit(s, { k: 'model_switch', model: s.model, settings: s.settingsFile, engine: 'codex' });
+      this.notifySessions();
+      return;
+    }
+    const settingsObj = listSettings().find(x => x.file === file);
+    if (!settingsObj) throw new Error('配置文件不存在: ' + file);
+    if (s.settingsFile === file) return;
+    s.suppressExit = true; // old proc dies quietly — no "会话已退出" banner
+    if (s.proc) {
+      const old = s.proc;
+      try { old.kill('SIGTERM'); } catch {}
+      setTimeout(() => { try { if (old.exitCode === null) old.kill('SIGKILL'); } catch {} }, 5000);
+    }
+    // a brand-new session has no transcript yet — --resume would fail, so
+    // spawn fresh under the same id instead
+    const ns = this._spawn({ id, settings: file, cwd: s.cwd, mode: s.permissionMode, resumed: !!history.findSessionFile(id), title: s.title });
+    // carry the buffer: it may hold events not yet flushed to the transcript,
+    // and subscribers/seq must survive the swap for attach paging to work
+    ns.events = s.events;
+    ns.seq = s.seq;
+    ns.subscribers = s.subscribers;
+    s.subscribers = new Set(); // dying proc must not leak events into the new session
+    // init is deferred until the first turn — show the declared model right away
+    ns.model = settingsObj.model || ns.model;
+    this.emit(ns, { k: 'model_switch', model: ns.model, settings: ns.settingsFile, engine: 'claude' });
+    this.notifySessions();
+  }
+
   permission(id, requestId, allow, updatedInput) {
     const s = this.sessions.get(id);
     if (!s) return;
@@ -583,6 +628,10 @@ class Manager {
       try { s.proc.kill('SIGTERM'); } catch {}
       setTimeout(() => { try { if (s.proc && s.proc.exitCode === null) s.proc.kill('SIGKILL'); } catch {} }, 5000);
     }
+    // codex has no long-lived proc whose exit handler emits the event (idle:
+    // proc is null; mid-turn: the turn handler only reports errors), and the
+    // sessions broadcast drops exited ids — without this the UI never updates
+    if (s.engine === 'codex') this.emit(s, { k: 'exit', code: null });
     this.notifySessions();
   }
 }

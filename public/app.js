@@ -505,8 +505,19 @@ function updateChatHeader() {
   badges.appendChild(st);
   const ec = engineChip(info.engine);
   if (ec) badges.appendChild(ec);
-  const model = info.model || meta.model || engineModel(info);
-  if (model) badges.appendChild(el('span', 'chip chip-cyan', esc(model)));
+  // settings-derived model beats stale meta: after a model switch the new
+  // process hasn't init'd yet, and meta.model still holds the previous model
+  const model = info.model || engineModel(info) || meta.model;
+  if (model) {
+    const ended = status === 'exited' || status === 'error';
+    const busy = status === 'running' || status === 'waiting_permission';
+    const canSwitch = !current.readOnly && !ended && !busy;
+    const mc = el('button', 'chip chip-cyan chip-model', esc(model) + (canSwitch ? ' ▾' : ''));
+    mc.title = current.readOnly ? '只读视图' : ended ? '会话已结束' : busy ? '回合进行中，等本轮结束后再切换模型' : '切换模型/配置';
+    if (canSwitch) mc.onclick = e => { e.stopPropagation(); openModelMenu(mc); };
+    else mc.disabled = true;
+    badges.appendChild(mc);
+  }
   if (info.mode) {
     const modeChip = el('button', 'chip chip-lavender chip-mode', esc(MODE_LABEL[info.mode] || info.mode) + (info.engine === 'codex' ? '' : ' ▾'));
     modeChip.title = info.engine === 'codex' ? 'codex 权限模式在创建时确定' : '切换权限模式（相当于 CLI 的 Shift+Tab）';
@@ -728,6 +739,16 @@ function renderEvent(ev) {
     case 'system':
       if (ev.subtype === 'compact_boundary') $('#msg-container').appendChild(el('div', 'system-row', '上下文已自动压缩'));
       break;
+    case 'model_switch': {
+      if (current && current.info) {
+        current.info.model = ev.model || current.info.model;
+        current.info.settings = ev.settings || current.info.settings;
+      }
+      if (current && current.meta) current.meta.model = ev.model;
+      $('#msg-container').appendChild(el('div', 'system-row', '已切换模型：' + (ev.model || ev.settings) + (ev.engine === 'codex' ? '（下一回合生效）' : '')));
+      updateChatHeader();
+      break;
+    }
   }
 }
 
@@ -1401,8 +1422,42 @@ function openModeMenu(anchor) {
   modeMenu.style.left = Math.max(8, Math.min(window.innerWidth - 158, r.left)) + 'px';
   modeMenu.style.top = (r.bottom + 6) + 'px';
 }
+// ---------------- model switch menu ----------------
+const modelMenu = el('div');
+modelMenu.id = 'model-menu';
+document.body.appendChild(modelMenu);
+function closeModelMenu() { modelMenu.style.display = 'none'; }
+async function openModelMenu(anchor) {
+  if (!current || !current.info) return;
+  const isCodex = current.info.engine === 'codex';
+  let list;
+  if (isCodex) {
+    if (!codexCache) codexCache = await (await fetch('/api/codex-profiles')).json();
+    list = codexCache;
+  } else {
+    list = await loadSettings();
+  }
+  modelMenu.innerHTML = '';
+  for (const p of list) {
+    const selected = p.file === current.info.settings;
+    const b = el('button', 'mode-opt' + (selected ? ' selected' : ''), esc((p.name || p.file) + (p.model ? ' · ' + p.model : '')));
+    b.onclick = () => {
+      closeModelMenu();
+      if (selected) return;
+      if (sendWS({ t: 'setmodel', id: current.id, file: p.file })) {
+        toast(isCodex ? '已切换配置，下一回合生效' : '正在切换模型（重启 CLI 并恢复会话）…');
+      }
+    };
+    modelMenu.appendChild(b);
+  }
+  const r = anchor.getBoundingClientRect();
+  modelMenu.style.display = 'flex';
+  modelMenu.style.left = Math.max(8, Math.min(window.innerWidth - 280, r.left)) + 'px';
+  modelMenu.style.top = (r.bottom + 6) + 'px';
+}
 document.addEventListener('click', e => {
   if (!modeMenu.contains(e.target) && !e.target.closest('.chip-mode')) closeModeMenu();
+  if (!modelMenu.contains(e.target) && !e.target.closest('.chip-model')) closeModelMenu();
 });
 
 // ---------------- boot ----------------
