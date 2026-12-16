@@ -211,7 +211,7 @@ class Manager {
         id, settings: settings || meta.settings || (inferred && inferred.file) || 'default',
         cwd: cwd || meta.cwd || hist.cwd || os.homedir(),
         mode: mode || meta.mode || 'acceptEdits', resumed: true,
-        title: hist.title || meta.title, threadId: meta.codexThreadId || id,
+        title: (meta.customTitle && meta.title) || hist.title || meta.title, threadId: meta.codexThreadId || id,
       });
       return s;
     }
@@ -244,7 +244,7 @@ class Manager {
     if (!settingsObj) throw new Error('没有可用的 settings 配置');
     return this._spawn({
       id, settings: settingsObj.file, cwd: cwd || meta.cwd || hist.cwd || os.homedir(),
-      mode: mode || meta.mode || hist.permMode || 'bypassPermissions', resumed: true, title: hist.title || meta.title, hist,
+      mode: mode || meta.mode || hist.permMode || 'bypassPermissions', resumed: true, title: (meta.customTitle && meta.title) || hist.title || meta.title, hist,
     });
   }
 
@@ -524,6 +524,18 @@ class Manager {
       return;
     }
     this._write(s, { type: 'control_request', request_id: 'int_' + crypto.randomUUID(), request: { subtype: 'interrupt' } });
+  }
+
+  // User-set title: persisted in meta (so history-only sessions can be renamed
+  // too) and flagged customTitle so auto-titling never overwrites it.
+  rename(id, title) {
+    const t = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!t) throw new Error('标题不能为空');
+    const s = this.sessions.get(id);
+    if (s) s.title = t;
+    this.meta[id] = { ...(this.meta[id] || {}), title: t, customTitle: true, updatedAt: Date.now() };
+    this._saveMeta();
+    this.notifySessions();
   }
 
   // Mid-session permission mode switch (CLI Shift+Tab equivalent).

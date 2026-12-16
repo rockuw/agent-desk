@@ -32,9 +32,17 @@ app.get('/api/sessions', (req, res) => {
   // a live codex session uses a myclaude uuid while its rollout is keyed by
   // thread id — hide the history duplicate of the same conversation
   const threadIds = new Set(active.map(s => s.codexThreadId).filter(Boolean));
+  // user-set titles override the transcript-derived ones; codex history is
+  // keyed by thread id while the rename landed on the myclaude uuid
+  const customTitles = {};
+  for (const [k, m] of Object.entries(manager.meta)) {
+    if (!m.customTitle || !m.title) continue;
+    customTitles[k] = m.title;
+    if (m.codexThreadId) customTitles[m.codexThreadId] = m.title;
+  }
   const hist = history.listSessions()
     .filter(h => !threadIds.has(h.id))
-    .map(h => ({ ...h, active: activeIds.has(h.id) }));
+    .map(h => ({ ...h, title: customTitles[h.id] || h.title, active: activeIds.has(h.id) }));
   res.json({ active, history: hist });
 });
 
@@ -122,6 +130,9 @@ wss.on('connection', ws => {
           break;
         case 'mode':
           manager.setMode(msg.id, msg.mode);
+          break;
+        case 'rename':
+          manager.rename(msg.id, msg.title);
           break;
         case 'perm':
           manager.permission(msg.id, msg.requestId, !!msg.allow, msg.updatedInput);

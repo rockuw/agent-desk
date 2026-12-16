@@ -494,7 +494,7 @@ function updateChatHeader() {
   const meta = current.meta || {};
   const title = info.title || meta.title || (current.readOnly ? '历史会话' : '新会话');
   $('#chat-title').textContent = title;
-  $('#chat-title').title = title;
+  $('#chat-title').title = title + '\n点击修改标题';
   const badges = $('#chat-badges');
   badges.innerHTML = '';
   const status = current.readOnly ? 'exited' : (info.status || 'starting');
@@ -522,6 +522,37 @@ function updateChatHeader() {
   $('#btn-exit').textContent = (current.readOnly || ended) ? '▶ Resume' : '退出会话';
   updateComposerState();
   updateTabTitle();
+}
+// Click-to-edit session title; saved server-side so it survives restarts and
+// works for read-only history sessions too. Enter/blur saves, Esc cancels.
+function editChatTitle() {
+  if (!current || $('#chat-title-input')) return;
+  const node = $('#chat-title');
+  const old = node.textContent;
+  const input = el('input', 'chat-title-input');
+  input.id = 'chat-title-input';
+  input.value = (current.info && current.info.title) || (current.meta && current.meta.title) || '';
+  input.maxLength = 80;
+  node.style.display = 'none';
+  node.after(input);
+  input.focus(); input.select();
+  let done = false;
+  const finish = save => {
+    if (done) return; done = true;
+    const t = input.value.replace(/\s+/g, ' ').trim();
+    input.remove(); node.style.display = '';
+    if (save && t && t !== old) {
+      sendWS({ t: 'rename', id: current.id, title: t });
+      if (current.info) current.info.title = t;
+      if (current.meta) current.meta.title = t; else current.meta = { title: t };
+      updateChatHeader();
+    }
+  };
+  input.onkeydown = e => {
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape') finish(false);
+  };
+  input.onblur = () => finish(true);
 }
 function updateComposerState() {
   const disabled = !current || current.readOnly || (current.info && (current.info.status === 'exited' || current.info.status === 'error'));
@@ -1231,6 +1262,7 @@ if (window.visualViewport) {
 // ---------------- header / nav ----------------
 $('#logo-home').onclick = goHome;
 $('#btn-back').onclick = goHome;
+$('#chat-title').onclick = editChatTitle;
 $('#btn-stop').onclick = () => { if (current) sendWS({ t: 'interrupt', id: current.id }); };
 $('#btn-exit').onclick = () => {
   if (!current) return;

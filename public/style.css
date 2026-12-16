@@ -182,7 +182,9 @@ button.chip-mode:disabled { cursor: default; opacity: .8; }
   background: var(--paper); border-bottom: var(--border);
   padding: 8px 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
 }
-#chat-title { font-weight: 700; font-size: 15px; flex: 1; min-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chat-title { font-weight: 700; font-size: 15px; flex: 1; min-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+#chat-title:hover { text-decoration: underline dotted; }
+.chat-title-input { font-weight: 700; font-size: 15px; flex: 1; min-width: 120px; max-width: 480px; border: var(--border); border-radius: 6px; padding: 2px 8px; background: var(--paper); box-shadow: 2px 2px 0 var(--ink); }
 #chat-badges { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 #chat-actions { display: flex; gap: 8px; }
 
