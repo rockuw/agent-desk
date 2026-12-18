@@ -1,7 +1,7 @@
 {
-  "name": "myclaude",
+  "name": "agent-desk",
   "version": "1.0.0",
-  "description": "",
+  "description": "A self-hosted web workspace for Claude Code and Codex. Run agents, resume sessions across devices, and share Markdown docs and images.",
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"

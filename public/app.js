@@ -1,5 +1,5 @@
 'use strict';
-/* myclaude frontend — vanilla JS SPA over WebSocket */
+/* agent-desk frontend — vanilla JS SPA over WebSocket */
 
 // ---------------- helpers ----------------
 const $ = s => document.querySelector(s);
@@ -477,7 +477,7 @@ function appendBanner(kind, text) {
 }
 
 // ---------------- chat header / composer ----------------
-let baseTitle = 'myclaude';
+let baseTitle = 'agent-desk';
 // The tab title doubles as a busy indicator across Chrome tabs: status emoji
 // first (survives title truncation), then machine, then session title.
 function updateTabTitle() {

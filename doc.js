@@ -92,13 +92,13 @@ router.get('/', (req, res) => {
 <div class="doc-wrap">
   <header class="doc-head">
     <h1>📄 文档</h1>
-    <a class="doc-back" href="/">← myclaude</a>
+    <a class="doc-back" href="/">← agent-desk</a>
   </header>
   <p class="doc-sub">public/doc/ 下的 Markdown 文档，按修改时间排序</p>
   ${docs.length ? `<ul class="doc-list">${items}</ul>`
-    : '<div class="doc-empty">还没有文档。把 .md 文件放入 <code>~/myclaude/public/doc/</code> 即可出现在这里。</div>'}
+    : '<div class="doc-empty">还没有文档。把 .md 文件放入 <code>public/doc/</code> 即可出现在这里。</div>'}
 </div>`;
-  res.type('html').send(page('文档 · myclaude', body));
+  res.type('html').send(page('文档 · agent-desk', body));
 });
 
 router.get('/raw/:name', (req, res) => {
@@ -115,7 +115,7 @@ router.get('/:name', (req, res, next) => {
   if (!name) return next(); // side assets (images etc.) served by express.static
   let st;
   try { st = fs.statSync(path.join(DOC_DIR, name)); } catch {
-    return res.status(404).type('html').send(page('404 · myclaude', `
+    return res.status(404).type('html').send(page('404 · agent-desk', `
 <div class="doc-wrap">
   <header class="doc-head"><h1>文档不存在</h1><a class="doc-back" href="/doc/">← 文档列表</a></header>
   <div class="doc-empty"><code>${esc(name)}</code> 不在 public/doc/ 中。</div>
@@ -146,13 +146,13 @@ router.get('/:name', (req, res, next) => {
     box.querySelectorAll('pre > code').forEach(function (c) { try { hljs.highlightElement(c); } catch (e) {} });
     box.querySelectorAll('a').forEach(function (a) { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
     var h1 = box.querySelector('h1');
-    document.title = (h1 ? h1.textContent : name) + ' · myclaude 文档';
+    document.title = (h1 ? h1.textContent : name) + ' · agent-desk 文档';
   }).catch(function (e) {
     box.textContent = '加载失败：' + e.message;
   });
 })();
 </script>`;
-  res.type('html').send(page(name + ' · myclaude 文档', body));
+  res.type('html').send(page(name + ' · agent-desk 文档', body));
 });
 
 module.exports = router;

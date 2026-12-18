@@ -1,4 +1,4 @@
-// myclaude — web UI for Claude Code (LAN accessible, PC + mobile)
+// agent-desk — web workspace for Claude Code & Codex (LAN accessible, PC + mobile)
 const express = require('express');
 const http = require('http');
 const path = require('path');
@@ -155,7 +155,7 @@ wss.on('connection', ws => {
 server.listen(PORT, '0.0.0.0', () => {
   const ips = Object.values(os.networkInterfaces()).flat()
     .filter(i => i && i.family === 'IPv4' && !i.internal).map(i => i.address);
-  console.log(`myclaude listening on:`);
+  console.log(`agent-desk listening on:`);
   console.log(`  http://localhost:${PORT}`);
   for (const ip of ips) console.log(`  http://${ip}:${PORT}`);
 });

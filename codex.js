@@ -41,18 +41,22 @@ function parseTomlLite(text) {
 }
 
 function providerInfo(cfg, providerId) {
-  const t = cfg.tables['model_providers.' + providerId] || {};
+  const t = (cfg.tables || {})['model_providers.' + providerId] || {};
   return { host: t.base_url || '', envKey: t.env_key || '', wireApi: t.wire_api || 'responses', id: providerId };
 }
 
 function listProfiles() {
   const out = [];
-  let base = {};
+  let base = null;
   try { base = parseTomlLite(fs.readFileSync(path.join(CODEX_HOME, 'config.toml'), 'utf8')); } catch {}
-  const baseProv = providerInfo(base, base.model_provider || '');
-  out.push({ file: 'default', name: 'default', model: base.model || '', host: baseProv.host, envKey: baseProv.envKey, provId: baseProv.id, wireApi: baseProv.wireApi, isDefault: true });
   let files = [];
   try { files = fs.readdirSync(CODEX_HOME).filter(f => f.endsWith('.config.toml')); } catch {}
+  // no codex config at all: report no profiles instead of a broken default
+  if (!base && !files.length) return out;
+  const hasBase = !!base;
+  base = base || {};
+  const baseProv = providerInfo(base, base.model_provider || '');
+  if (hasBase) out.push({ file: 'default', name: 'default', model: base.model || '', host: baseProv.host, envKey: baseProv.envKey, provId: baseProv.id, wireApi: baseProv.wireApi, isDefault: true });
   for (const f of files) {
     let cfg = {};
     try { cfg = parseTomlLite(fs.readFileSync(path.join(CODEX_HOME, f), 'utf8')); } catch { continue; }
