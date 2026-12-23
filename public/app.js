@@ -1390,7 +1390,6 @@ async function openNewModal() {
 }
 function closeNewModal() { $('#modal-overlay').classList.remove('show'); }
 $('#btn-new-header').onclick = openNewModal;
-$('#btn-new-home').onclick = openNewModal;
 $('#btn-cancel-new').onclick = closeNewModal;
 $('#modal-overlay').onclick = e => { if (e.target === e.currentTarget) closeNewModal(); };
 $('#btn-create').onclick = () => {

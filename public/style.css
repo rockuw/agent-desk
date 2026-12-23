@@ -94,7 +94,6 @@ input, textarea, select { font-family: inherit; color: var(--ink); }
 }
 .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; letter-spacing: .5px; cursor: pointer; }
 .logo-pixel { width: 26px; height: 26px; flex: none; border: var(--border); border-radius: 5px; background: var(--cyan); box-shadow: 2px 2px 0 var(--ink); image-rendering: pixelated; }
-.logo small { font-family: var(--font-mono); font-weight: 400; font-size: 10px; color: var(--ink); opacity: .65; letter-spacing: 0; }
 .host-badge {
   font-family: var(--font-mono); font-weight: 400; font-size: 10.5px; letter-spacing: 0;
   border: 1.5px solid var(--ink); border-radius: 5px; background: var(--paper);
@@ -117,9 +116,10 @@ body.chatting #btn-new-header { display: none; }
 .container { max-width: 880px; margin: 0 auto; padding: 24px 20px 60px; }
 
 /* ---------- home ---------- */
-.home-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
-.home-hero h1 { font-size: 30px; line-height: 1.2; font-weight: 700; }
-.home-hero p { color: var(--muted); font-size: 14px; margin-top: 4px; }
+/* hero removed: pull the first section title up to the header */
+#view-home .container { padding-top: 12px; }
+#active-section .section-title:first-child { margin-top: 0; }
+#active-section:empty + .section-title { margin-top: 0; }
 .section-title {
   font-family: var(--font-mono); font-size: 12px; font-weight: 700;
   text-transform: uppercase; letter-spacing: 1.5px;
@@ -459,12 +459,9 @@ button.chip-mode:disabled, button.chip-model:disabled { cursor: default; opacity
   body { font-size: 14.5px; }
   #app-header { padding: 8px 12px; min-height: 50px; }
   .logo { font-size: 16px; }
-  .logo small { display: none; }
   .host-badge { font-size: 9.5px; padding: 1px 5px; max-width: 34vw; }
   #conn-label { display: none; }
   .container { padding: 16px 12px 50px; }
-  .home-hero h1 { font-size: 23px; }
-  .home-hero .btn { padding: 8px 14px; }
   .session-card { padding: 12px 13px; }
   .session-card .sc-title { font-size: 14.5px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   #chat-header { padding: 7px 10px; gap: 7px; }
