@@ -123,12 +123,14 @@ function spawnTurn(s, text) {
   const profiles = listProfiles();
   const profile = profiles.find(p => p.file === s.settingsFile) || profiles[0];
   let args;
+  // '--' guards the positionals: a prompt starting with '-' (e.g. "- 看一下…")
+  // would otherwise be parsed as a flag and codex exits with code 2
   if (s.codexThreadId) {
-    args = ['exec', 'resume', '--json', '--skip-git-repo-check', ...resumeOverrides(profile, s.permissionMode), s.codexThreadId, text];
+    args = ['exec', 'resume', '--json', '--skip-git-repo-check', ...resumeOverrides(profile, s.permissionMode), '--', s.codexThreadId, text];
   } else {
     args = ['exec', '--json', '--skip-git-repo-check', '-C', s.cwd];
     if (profile && !profile.isDefault) args.push('-p', profile.name);
-    args.push(...modeArgs(s.permissionMode), text);
+    args.push(...modeArgs(s.permissionMode), '--', text);
   }
   const proc = spawn('codex', args, {
     cwd: s.cwd,
