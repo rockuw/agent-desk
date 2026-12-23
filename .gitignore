@@ -5,3 +5,4 @@ server.log
 *.log
 public/img/
 public/doc/
+public/video/
