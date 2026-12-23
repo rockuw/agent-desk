@@ -208,6 +208,8 @@ function handleWS(m) {
         S.liveOlder.busy = false;
         S.liveOlder.count = m.remaining;
         if (m.events.length) { S.liveOlder.cursor = m.events[0].seq; renderOlderChunk(m.events); }
+        continueNavUp();
+        scheduleUserNav();
       }
       break;
     case 'toolout': {
@@ -1204,6 +1206,11 @@ function doSend() {
 }
 
 // ---------------- user-input navigation ----------------
+// older events not yet rendered: nav-up stays enabled and pulls them on demand
+function olderToLoad() {
+  return !!(S && (S.pendingOlder.length ||
+    (S.liveOlder && S.liveOlder.count > 0 && current && !current.readOnly)));
+}
 function userRowTops() {
   const box = $('#messages');
   const base = box.getBoundingClientRect().top;
@@ -1218,7 +1225,7 @@ function updateUserNav() {
   if (!tops.length) { nav.classList.remove('show'); return; }
   nav.classList.add('show');
   const st = $('#messages').scrollTop;
-  $('#nav-prev').disabled = !tops.some(t => t.top < st - 20);
+  $('#nav-prev').disabled = !tops.some(t => t.top < st - 20) && !olderToLoad();
   $('#nav-next').disabled = !tops.some(t => t.top > st + 20);
 }
 let navRaf = 0;
@@ -1232,7 +1239,11 @@ function jumpToUser(dir) {
   const target = dir < 0
     ? [...tops].reverse().find(t => t.top < st - 20)
     : tops.find(t => t.top > st + 20);
-  if (!target) return;
+  if (!target) {
+    // no rendered user row above, but older chunks exist: load until one shows
+    if (dir < 0 && olderToLoad()) { S.navPendingUp = true; continueNavUp(); }
+    return;
+  }
   $('#messages').scrollTo({ top: Math.max(0, target.top - 12), behavior: 'smooth' });
   target.row.classList.remove('nav-flash');
   void target.row.offsetWidth;
@@ -1241,6 +1252,22 @@ function jumpToUser(dir) {
   // lazy renders en route can shift heights: re-align once scrolling settles
   S.navTarget = target.row;
   setTimeout(realignNav, 700);
+}
+// nav-up across the loaded boundary: prepend chunks until a user row appears
+// above the viewport. pendingOlder renders synchronously; live chunks go over
+// WS, so pause while busy and resume from the 'older' reply handler.
+function continueNavUp() {
+  while (S && S.navPendingUp) {
+    if (S.liveOlder && S.liveOlder.busy) return;
+    const st = $('#messages').scrollTop;
+    if (userRowTops().some(t => t.top < st - 20) || !olderToLoad()) {
+      S.navPendingUp = false;
+      scheduleUserNav();
+      jumpToUser(-1);
+      return;
+    }
+    prependOlder();
+  }
 }
 function realignNav() {
   if (!S || !S.navTarget) return;
