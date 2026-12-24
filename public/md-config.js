@@ -119,3 +119,21 @@ if (typeof katex !== 'undefined') {
     ],
   });
 }
+// CJK prose writes **标题：**正文 with no space after the closing delimiter.
+// Strict CommonMark flanking rules reject that closer (preceded by punctuation
+// ：, followed by a non-punctuation CJK char), leaving literal asterisks.
+// Accept the closer when a CJK character follows; inner markup still parses.
+(function () {
+  const CJK = '\\u2e80-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef';
+  const mk = (name, star, tag) => ({
+    name, level: 'inline',
+    start(src) { return src.indexOf(star); },
+    tokenizer(src) {
+      const re = new RegExp('^' + (star === '**' ? '\\*\\*' : '\\*') + '(?!\\s)([^\\n*]*?[^\\s*])' + (star === '**' ? '\\*\\*' : '\\*') + '(?=[' + CJK + '])');
+      const m = re.exec(src);
+      if (m) return { type: name, raw: m[0], text: m[1], tokens: this.lexer.inlineTokens(m[1]) };
+    },
+    renderer(token) { return '<' + tag + '>' + this.parser.parseInline(token.tokens) + '</' + tag + '>'; },
+  });
+  marked.use({ extensions: [mk('cjkEm', '*', 'em'), mk('cjkStrong', '**', 'strong')] });
+})();
