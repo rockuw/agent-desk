@@ -14,6 +14,7 @@ const app = express();
 const server = http.createServer(app);
 const manager = new Manager();
 
+app.use(require('compression')()); // gzip static assets & API responses (mermaid 3.2MB -> ~1MB, katex 280KB -> ~90KB)
 app.use('/doc', require('./doc')); // before static: /doc/<name>.md is a viewer, not a raw file
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/uploads', express.static(require('./uploads').UPLOAD_DIR));

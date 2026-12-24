@@ -133,7 +133,6 @@ router.get('/:name', (req, res, next) => {
 </div>
 <script src="/vendor/marked.min.js"></script>
 <script src="/vendor/katex/katex.min.js"></script>
-<script src="/vendor/mermaid.min.js"></script>
 <script src="/md-config.js"></script>
 <script src="/vendor/purify.min.js"></script>
 <script src="/vendor/highlight.min.js"></script>

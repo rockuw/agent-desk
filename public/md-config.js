@@ -15,7 +15,8 @@ marked.setOptions({ gfm: true, breaks: true });
 // Mermaid diagrams: ```mermaid blocks render to SVG after sanitization.
 // mermaid generates the SVG from plain text, so its output bypasses
 // DOMPurify (which would strip SVG); the source text was sanitized upstream.
-if (typeof mermaid !== 'undefined') {
+// The 3MB bundle is lazy-loaded on the first mermaid block, not at page load.
+function initMermaid() {
   mermaid.initialize({
     startOnLoad: false,
     theme: 'base',
@@ -28,37 +29,69 @@ if (typeof mermaid !== 'undefined') {
     },
   });
 }
+let mermaidPromise = null;
+function ensureMermaid() {
+  if (typeof mermaid !== 'undefined') return Promise.resolve();
+  if (!mermaidPromise) {
+    mermaidPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = '/vendor/mermaid.min.js';
+      s.onload = () => { initMermaid(); resolve(); };
+      s.onerror = () => { mermaidPromise = null; reject(new Error('mermaid load failed')); };
+      document.head.appendChild(s);
+    });
+  }
+  return mermaidPromise;
+}
 let mmdSeq = 0;
 // Call on the LIVE node after markdown lands: async render replaces the
 // code block in place. Invalid/incomplete diagrams keep the code fallback.
 function renderMermaidIn(root) {
-  if (typeof mermaid === 'undefined' || !root) return;
-  root.querySelectorAll('pre > code.language-mermaid').forEach(code => {
-    const pre = code.parentElement;
-    const wrap = code.closest('.codeblock');
-    const src = code.textContent;
-    mermaid.render('mmd' + (mmdSeq++), src).then(r => {
-      const box = document.createElement('div');
-      box.className = 'mermaid-diagram';
-      box.innerHTML = r.svg;
-      // keep the codeblock chrome (lang head + copy) in chat; copy the source
-      pre.replaceWith(box);
-      const btn = wrap && wrap.querySelector('.codeblock-copy');
-      if (btn && typeof copyText === 'function') btn.onclick = () => copyText(src, btn);
-    }).catch(() => {});
-  });
+  if (!root) return;
+  const codes = Array.from(root.querySelectorAll('pre > code.language-mermaid')).filter(c => !c._mmdRendered);
+  if (!codes.length) return;
+  codes.forEach(c => { c._mmdRendered = true; });
+  ensureMermaid().then(() => {
+    codes.forEach(code => {
+      if (!code.isConnected) return;
+      const pre = code.parentElement;
+      const wrap = code.closest('.codeblock');
+      const src = code.textContent;
+      mermaid.render('mmd' + (mmdSeq++), src).then(r => {
+        const box = document.createElement('div');
+        box.className = 'mermaid-diagram';
+        box.innerHTML = r.svg;
+        // keep the codeblock chrome (lang head + copy) in chat; copy the source
+        pre.replaceWith(box);
+        const btn = wrap && wrap.querySelector('.codeblock-copy');
+        if (btn && typeof copyText === 'function') btn.onclick = () => copyText(src, btn);
+      }).catch(() => {});
+    });
+  }).catch(() => { codes.forEach(c => { c._mmdRendered = false; }); });
 }
-// LaTeX math via KaTeX: $$…$$ display blocks, $…$ inline. Inline delimiters
-// must not hug whitespace so currency like "$5 和 $10" stays literal.
+// LaTeX math via KaTeX: $$…$$ and \[…\] display blocks, $…$ and \(…\) inline.
+// Inline $ delimiters must not hug whitespace so currency like "$5 和 $10"
+// stays literal. \[ \] \( \) must be caught here BEFORE marked's escape
+// tokenizer, which would otherwise strip the backslashes (\[ → [).
 if (typeof katex !== 'undefined') {
   marked.use({
     extensions: [
       {
         name: 'mathBlock', level: 'block',
-        start(src) { return src.indexOf('$$'); },
+        start(src) {
+          const i = src.indexOf('$$'), j = src.indexOf('\\[');
+          const arr = [i, j].filter(x => x >= 0);
+          return arr.length ? Math.min(...arr) : -1;
+        },
         tokenizer(src) {
-          const m = /^\$\$([\s\S]+?)\$\$/.exec(src);
-          if (m) return { type: 'mathBlock', raw: m[0], text: m[1].trim() };
+          // block-level capture: lines starting with "+ " inside \[…\] would
+          // otherwise be torn off as markdown lists before inline math runs.
+          // Reject blank-line-spanning matches so an unclosed delimiter can't
+          // swallow the rest of the message.
+          let m = /^\$\$([\s\S]+?)\$\$/.exec(src);
+          if (m && !m[1].includes('\n\n')) return { type: 'mathBlock', raw: m[0], text: m[1].trim() };
+          m = /^\\\[([\s\S]+?)\\\]/.exec(src);
+          if (m && !m[1].includes('\n\n')) return { type: 'mathBlock', raw: m[0], text: m[1].trim() };
         },
         renderer(token) {
           return katex.renderToString(token.text, { displayMode: true, throwOnError: false });
@@ -66,13 +99,21 @@ if (typeof katex !== 'undefined') {
       },
       {
         name: 'mathInline', level: 'inline',
-        start(src) { return src.indexOf('$'); },
+        start(src) {
+          const i = src.indexOf('$'), j = src.indexOf('\\['), k = src.indexOf('\\(');
+          const arr = [i, j, k].filter(x => x >= 0);
+          return arr.length ? Math.min(...arr) : -1;
+        },
         tokenizer(src) {
-          const m = /^\$(?!\s)((?:\\.|[^$\\\n])*?[^\s$])\$/.exec(src);
-          if (m) return { type: 'mathInline', raw: m[0], text: m[1] };
+          let m = /^\\\[([\s\S]+?)\\\]/.exec(src);
+          if (m) return { type: 'mathInline', raw: m[0], text: m[1].trim(), display: true };
+          m = /^\\\(([\s\S]+?)\\\)/.exec(src);
+          if (m) return { type: 'mathInline', raw: m[0], text: m[1].trim(), display: false };
+          m = /^\$(?!\s)((?:\\.|[^$\\\n])*?[^\s$])\$/.exec(src);
+          if (m) return { type: 'mathInline', raw: m[0], text: m[1], display: false };
         },
         renderer(token) {
-          return katex.renderToString(token.text, { displayMode: false, throwOnError: false });
+          return katex.renderToString(token.text, { displayMode: !!token.display, throwOnError: false });
         },
       },
     ],
