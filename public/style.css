@@ -498,3 +498,5 @@ button.chip-mode:disabled, button.chip-model:disabled { cursor: default; opacity
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(20,17,17,.3); border-radius: 6px; border: 2px solid var(--cream); }
 ::-webkit-scrollbar-thumb:hover { background: rgba(20,17,17,.5); }
+
+.md .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }

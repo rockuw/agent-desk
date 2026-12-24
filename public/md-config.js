@@ -12,3 +12,33 @@ marked.setOptions({ gfm: true, breaks: true });
     },
   }});
 })();
+// LaTeX math via KaTeX: $$…$$ display blocks, $…$ inline. Inline delimiters
+// must not hug whitespace so currency like "$5 和 $10" stays literal.
+if (typeof katex !== 'undefined') {
+  marked.use({
+    extensions: [
+      {
+        name: 'mathBlock', level: 'block',
+        start(src) { return src.indexOf('$$'); },
+        tokenizer(src) {
+          const m = /^\$\$([\s\S]+?)\$\$/.exec(src);
+          if (m) return { type: 'mathBlock', raw: m[0], text: m[1].trim() };
+        },
+        renderer(token) {
+          return katex.renderToString(token.text, { displayMode: true, throwOnError: false });
+        },
+      },
+      {
+        name: 'mathInline', level: 'inline',
+        start(src) { return src.indexOf('$'); },
+        tokenizer(src) {
+          const m = /^\$(?!\s)((?:\\.|[^$\\\n])*?[^\s$])\$/.exec(src);
+          if (m) return { type: 'mathInline', raw: m[0], text: m[1] };
+        },
+        renderer(token) {
+          return katex.renderToString(token.text, { displayMode: false, throwOnError: false });
+        },
+      },
+    ],
+  });
+}
