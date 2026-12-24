@@ -133,6 +133,7 @@ router.get('/:name', (req, res, next) => {
 </div>
 <script src="/vendor/marked.min.js"></script>
 <script src="/vendor/katex/katex.min.js"></script>
+<script src="/vendor/mermaid.min.js"></script>
 <script src="/md-config.js"></script>
 <script src="/vendor/purify.min.js"></script>
 <script src="/vendor/highlight.min.js"></script>
@@ -146,6 +147,7 @@ router.get('/:name', (req, res, next) => {
   }).then(function (text) {
     box.innerHTML = DOMPurify.sanitize(marked.parse(text), { ADD_ATTR: ['target'] });
     box.querySelectorAll('pre > code').forEach(function (c) { try { hljs.highlightElement(c); } catch (e) {} });
+    renderMermaidIn(box);
     box.querySelectorAll('a').forEach(function (a) { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
     var h1 = box.querySelector('h1');
     document.title = (h1 ? h1.textContent : name) + ' · agent-desk 文档';

@@ -431,6 +431,10 @@ button.chip-mode:disabled, button.chip-model:disabled { cursor: default; opacity
   font-size: 12px; font-weight: 700; line-height: 1;
 }
 .attach-x:hover { background: var(--red); }
+/* mermaid diagrams live inside the codeblock chrome (head + copy button);
+   this is just the body, matching .codeblock pre. Wide graphs scroll. */
+.mermaid-diagram { margin: 0; padding: 12px 14px; overflow-x: auto; background: var(--paper); }
+.mermaid-diagram svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
 .msg-images { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .msg-images img { max-width: 220px; max-height: 220px; border-radius: 8px; display: block; cursor: zoom-in; border: 1.5px solid rgba(20, 17, 17, .2); }
 /* click-to-zoom overlay for conversation images */

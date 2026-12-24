@@ -96,6 +96,7 @@ function renderLazyMd(node) {
   const md = renderMarkdown(text);
   node.innerHTML = md.innerHTML;
   bindCodeCopy(node);
+  renderMermaidIn(node);
   node.removeAttribute('data-lazy');
   if (S && S.nearBottom) scrollBottom();
   scheduleUserNav();
@@ -927,6 +928,8 @@ function updateBlockNode(node, b) {
       const md = renderMarkdown(b.text);
       node.innerHTML = md.innerHTML;
       bindCodeCopy(node);
+      // mid-stream blocks are incomplete diagrams; render once final
+      if (b.final) renderMermaidIn(node);
       node._rendered = true;
     }
   } else if (b.type === 'thinking') {
@@ -1130,6 +1133,7 @@ function renderPermission(ev) {
   if (isPlan) {
     const box = el('div', 'permcard-plan');
     box.appendChild(renderMarkdown((ev.input && ev.input.plan) || ''));
+    renderMermaidIn(box);
     card.appendChild(box);
   } else if (isEnterPlan) {
     card.appendChild(el('div', 'permcard-note', '批准后进入只读计划模式：Claude 只探索不修改，产出计划后再弹「计划待批准」卡片由你确认执行。'));
