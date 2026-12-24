@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { normChanges } = require('./codex');
+const uploads = require('./uploads');
 
 const PROJECTS_DIR = path.join(os.homedir(), '.claude', 'projects');
 const CODEX_HOME = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
@@ -182,7 +183,15 @@ function getCodexMessages(id, file) {
       const t = (p.content || []).map(c => c.text || '').join('\n');
       if (isInjectedPrompt(t)) continue;
       if (!firstPrompt) firstPrompt = t.replace(/\s+/g, ' ').slice(0, 60);
-      push({ k: 'user', uuid: 'cxu' + (p.id || events.length), content: t, ts: d.timestamp });
+      const ev = { k: 'user', uuid: 'cxu' + (p.id || events.length), content: t, ts: d.timestamp };
+      // codex stores pasted images as data URLs; map back to our saved copy
+      const imgs = [];
+      for (const c of p.content || []) {
+        const m = c && c.type === 'input_image' && typeof c.image_url === 'string' && /^data:(image\/[a-z+]+);base64,(.+)$/.exec(c.image_url);
+        if (m) imgs.push({ url: uploads.urlFor(m[1], m[2]) || undefined, name: 'image' });
+      }
+      if (imgs.length) ev.images = imgs;
+      push(ev);
     } else if (d.type === 'event_msg' && p.type === 'item_completed') {
       const it = p.item || {};
       const exitCode = it.exit_code == null ? null : Number(it.exit_code);
@@ -314,7 +323,7 @@ function getMessages(id) {
     if (d.isSidechain) continue;
     const ts = d.timestamp || null;
     if (d.type === 'user' && !d.isMeta && d.message) {
-      events.push({ k: 'user', uuid: d.uuid, content: d.message.content, ts });
+      events.push({ k: 'user', uuid: d.uuid, content: uploads.slimContent(d.message.content), ts });
     } else if (d.type === 'assistant' && d.message) {
       if (d.message.model) model = d.message.model;
       events.push({ k: 'assistant', uuid: d.uuid, messageId: d.message.id, content: d.message.content || [], model: d.message.model, ts });

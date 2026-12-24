@@ -621,7 +621,7 @@ function isUserTextEv(ev) {
   if (ev.k !== 'user') return false;
   const c = ev.content;
   if (typeof c === 'string') return !!c.trim() && !/^<(command-|local-command)/.test(c.trim());
-  return Array.isArray(c) && c.some(b => b.type === 'text' && b.text && b.text.trim());
+  return Array.isArray(c) && c.some(b => (b.type === 'text' && b.text && b.text.trim()) || b.type === 'image');
 }
 function renderInitialEvents(events) {
   const fresh = events.filter(e =>
@@ -756,19 +756,22 @@ function renderEvent(ev) {
 
 function renderUser(ev) {
   let content = ev.content;
+  const imgs = Array.isArray(ev.images) ? ev.images.slice() : [];
   if (Array.isArray(content)) {
     const texts = [];
     for (const b of content) {
       if (b.type === 'tool_result') attachToolResult(b, ev.uuid);
       else if (b.type === 'text' && b.text) texts.push(b.text);
+      else if (b.type === 'image') imgs.push({ url: b.url, name: b.name });
     }
     content = texts.join('\n');
   }
-  if (typeof content !== 'string' || !content.trim()) return;
+  if (typeof content !== 'string') content = '';
+  if (!content.trim() && !imgs.length) return;
   if (/^<(command-|local-command)/.test(content.trim()) || /^Caveat:/.test(content.trim())) return;
   // echo of a message we already rendered optimistically at send time:
   // adopt it (record uuid for replay dedupe) instead of drawing a second row
-  const pi = S.pendingUsers.findIndex(p => p.text === content);
+  const pi = S.pendingUsers.findIndex(p => p.text === content && (p.imgCount || 0) === imgs.length);
   if (pi >= 0) {
     const p = S.pendingUsers.splice(pi, 1)[0];
     if (ev.uuid) { S.uuids.add(ev.uuid); S.rowByUuid.set(ev.uuid, p.node); }
@@ -778,9 +781,10 @@ function renderUser(ev) {
   if (ev.uuid) S.uuids.add(ev.uuid);
   removeTyping();
   const { row, content: node } = msgRow('user', ev.ts, ev.uuid);
-  node.textContent = content;
+  if (content.trim()) node.textContent = content;
+  if (imgs.length) appendImages(node, imgs);
   addUserEdit(row, content);
-  setChatTitleFromText(content);
+  setChatTitleFromText(content || '[图片]');
 }
 // put a user message back into the composer for edit-and-resend
 function addUserEdit(row, text) {
@@ -1181,22 +1185,118 @@ input.addEventListener('keydown', e => {
   }
 });
 $('#btn-send').onclick = doSend;
+
+// ---------------- image attachments ----------------
+const MAX_ATTACH = 6;
+let pendingImages = []; // {name, mediaType, b64, dataUrl}
+const fileInput = $('#file-input');
+$('#btn-attach').onclick = () => fileInput.click();
+fileInput.onchange = () => { for (const f of fileInput.files) addImage(f); fileInput.value = ''; };
+input.addEventListener('paste', e => {
+  const items = (e.clipboardData && e.clipboardData.items) || [];
+  const files = Array.from(items).filter(i => i.kind === 'file' && i.type.startsWith('image/')).map(i => i.getAsFile()).filter(Boolean);
+  if (!files.length) return;
+  e.preventDefault();
+  files.forEach(addImage);
+});
+async function addImage(file) {
+  if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) { toast('不支持的图片格式：' + file.type); return; }
+  if (pendingImages.length >= MAX_ATTACH) { toast('最多 ' + MAX_ATTACH + ' 张图片'); return; }
+  try {
+    const im = await prepareImage(file);
+    pendingImages.push({ name: file.name || 'pasted-image', ...im });
+    renderAttachStrip();
+  } catch { toast('图片读取失败'); }
+}
+// cap the long edge so phone photos stay under the API's per-image limit;
+// small GIFs pass through untouched to keep their animation
+function prepareImage(file) {
+  if (file.type === 'image/gif' && file.size <= 1.5e6) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve({ mediaType: file.type, b64: r.result.split(',')[1], dataUrl: r.result });
+      r.onerror = () => reject(new Error('read'));
+      r.readAsDataURL(file);
+    });
+  }
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, 2048 / Math.max(img.width, img.height));
+      const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      let mediaType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+      let dataUrl = c.toDataURL(mediaType, 0.9);
+      if (dataUrl.length > 2.5e6) { mediaType = 'image/jpeg'; dataUrl = c.toDataURL(mediaType, 0.85); }
+      resolve({ mediaType, b64: dataUrl.split(',')[1], dataUrl });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')); };
+    img.src = url;
+  });
+}
+function renderAttachStrip() {
+  const strip = $('#attach-strip');
+  strip.innerHTML = '';
+  strip.classList.toggle('show', pendingImages.length > 0);
+  pendingImages.forEach((im, i) => {
+    const wrap = el('div', 'attach-thumb');
+    const img = el('img');
+    img.src = im.dataUrl; img.alt = im.name;
+    img.title = '点击查看大图';
+    img.onclick = () => { lightboxImg.src = im.dataUrl; lightbox.classList.add('show'); };
+    const x = el('button', 'attach-x', '×');
+    x.type = 'button'; x.title = '移除';
+    x.onclick = () => { pendingImages.splice(i, 1); renderAttachStrip(); };
+    wrap.append(img, x);
+    strip.appendChild(wrap);
+  });
+}
+// click-to-zoom: a new tab would land on a blank/portal page on mobile
+const lightbox = el('div');
+lightbox.id = 'lightbox';
+const lightboxImg = el('img');
+lightbox.appendChild(lightboxImg);
+lightbox.onclick = () => lightbox.classList.remove('show');
+document.addEventListener('keydown', e => { if (e.key === 'Escape') lightbox.classList.remove('show'); });
+document.body.appendChild(lightbox);
+function appendImages(node, imgs) {
+  const box = el('div', 'msg-images');
+  for (const im of imgs) {
+    if (!im.url) { box.appendChild(el('span', 'img-missing', '[图片]')); continue; }
+    const img = el('img');
+    img.src = im.url; img.alt = im.name || 'image'; img.loading = 'lazy';
+    img.onclick = () => { lightboxImg.src = im.url; lightbox.classList.add('show'); };
+    box.appendChild(img);
+  }
+  node.appendChild(box);
+}
+
 function doSend() {
   const text = input.value.trim();
-  if (!text) return;
+  const imgs = pendingImages;
+  if (!text && !imgs.length) return;
   if (!current || current.readOnly) { toast('请先 Resume 会话'); return; }
   if (current.info && (current.info.status === 'exited' || current.info.status === 'error')) { toast('会话已结束，请点击 Resume'); return; }
-  if (!sendWS({ t: 'send', id: current.id, text })) return;
+  const payload = { t: 'send', id: current.id, text };
+  if (imgs.length) payload.images = imgs.map(({ name, mediaType, b64 }) => ({ name, mediaType, data: b64 }));
+  if (!sendWS(payload)) return;
   input.value = '';
   autoGrow();
   // optimistic user row: visible immediately, echo adopts it later
   const { row, content: node } = msgRow('user', new Date().toISOString());
-  node.textContent = text;
+  if (text) node.textContent = text;
+  if (imgs.length) appendImages(node, imgs.map(im => ({ url: im.dataUrl, name: im.name })));
   addUserEdit(row, text);
   // echo adopts the optimistic row: claude replays user messages, codex gets
-  // a server-side user event — both match by text
-  S.pendingUsers.push({ text, node: row });
-  setChatTitleFromText(text);
+  // a server-side user event — both match by text + image count
+  S.pendingUsers.push({ text, node: row, imgCount: imgs.length });
+  pendingImages = [];
+  renderAttachStrip();
+  setChatTitleFromText(text || '[图片]');
   if (current.info) current.info.status = 'running';
   updateChatHeader();
   showTyping();

@@ -16,6 +16,7 @@ const manager = new Manager();
 
 app.use('/doc', require('./doc')); // before static: /doc/<name>.md is a viewer, not a raw file
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/uploads', express.static(require('./uploads').UPLOAD_DIR));
 app.use(express.json());
 
 app.get('/api/settings', (req, res) => res.json(listSettings()));
@@ -123,7 +124,7 @@ wss.on('connection', ws => {
           manager.detach(ws, msg.id);
           break;
         case 'send':
-          manager.send(msg.id, String(msg.text || ''));
+          manager.send(msg.id, String(msg.text || ''), msg.images);
           break;
         case 'interrupt':
           manager.interrupt(msg.id);

@@ -7,6 +7,7 @@ const os = require('os');
 const fs = require('fs');
 const history = require('./history');
 const codex = require('./codex');
+const uploads = require('./uploads');
 
 const SETTINGS_DIR = path.join(os.homedir(), '.claude');
 const DATA_DIR = process.env.MYCLAUDE_DATA_DIR || path.join(__dirname, 'data');
@@ -19,7 +20,7 @@ function isUserTextEvent(ev) {
   if (ev.k !== 'user') return false;
   const c = ev.content;
   if (typeof c === 'string') return !!c.trim() && !/^<(command-|local-command)/.test(c.trim());
-  return Array.isArray(c) && c.some(b => b.type === 'text' && b.text && b.text.trim());
+  return Array.isArray(c) && c.some(b => (b.type === 'text' && b.text && b.text.trim()) || b.type === 'image');
 }
 
 // Tool cards render collapsed; full outputs are 80%+ of the attach payload.
@@ -373,7 +374,7 @@ class Manager {
       case 'user':
         if (j.message) {
           s.lastMsgUuid = j.uuid;
-          this.emit(s, { k: 'user', uuid: j.uuid, content: j.message.content, ts: new Date().toISOString() });
+          this.emit(s, { k: 'user', uuid: j.uuid, content: uploads.slimContent(j.message.content, s.imgQueue), ts: new Date().toISOString() });
         }
         break;
       case 'result': {
@@ -474,21 +475,23 @@ class Manager {
     if (s) s.subscribers.delete(ws);
   }
 
-  send(id, text) {
+  send(id, text, images) {
     const s = this.sessions.get(id);
     if (!s) throw new Error('会话不存在');
     if (s.status === 'exited' || s.status === 'error') throw new Error('会话已结束，请重新 resume');
+    if (s.engine === 'codex' && s.proc) throw new Error('codex 当前回合未完成，请稍候');
+    const saved = uploads.save(images);
+    if (!text && !saved.length) return;
     if (!s.title) {
-      s.title = text.replace(/\s+/g, ' ').trim().slice(0, 60);
+      s.title = (text || '[图片]').replace(/\s+/g, ' ').trim().slice(0, 60);
       if (this.meta[s.id]) { this.meta[s.id].title = s.title; this._saveMeta(); }
     }
     s.updatedAt = Date.now();
     if (s.engine === 'codex') {
-      if (s.proc) throw new Error('codex 当前回合未完成，请稍候');
       // codex exec never echoes user messages — record it in the buffer so
       // reopen/replay shows the conversation's user side too
-      this.emit(s, { k: 'user', uuid: 'cxu_' + s.id + '_' + Date.now(), content: text, ts: new Date().toISOString() });
-      const proc = codex.spawnTurn(s, text);
+      this.emit(s, { k: 'user', uuid: 'cxu_' + s.id + '_' + Date.now(), content: text, images: saved.map(({ url, name }) => ({ url, name })), ts: new Date().toISOString() });
+      const proc = codex.spawnTurn(s, text, saved.map(i => i.path));
       let buf = '';
       proc.stdout.on('data', d => {
         buf += d.toString('utf8');
@@ -513,7 +516,14 @@ class Manager {
       return;
     }
     s.status = 'running';
-    this._write(s, { type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } });
+    // claude takes inline base64 image blocks; the echo comes back slimmed
+    // to /uploads URLs by the 'user' case in _handleLine
+    const content = [
+      ...saved.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.mediaType, data: i.data } })),
+      ...(text ? [{ type: 'text', text }] : []),
+    ];
+    if (saved.length) s.imgQueue = (s.imgQueue || []).concat(saved.map(i => i.url));
+    this._write(s, { type: 'user', message: { role: 'user', content } });
     this.notifySessions();
   }
 
